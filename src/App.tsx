@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { detectEngines, extract, warm, type Engine } from './lib/ai'
 import { fillPdf, hindiLabel, readFields, type Field } from './lib/pdf'
 import { lookupIfsc, lookupPin, normalise } from './lib/validate'
+import PdfView from './PdfView'
 
 type Status = { state: 'ok' | 'warn' | 'auto'; note?: string }
 type Log = { id: number; icon: string; text: string; tone?: 'good' | 'warn' | 'info' }
@@ -58,7 +59,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState('')
   const [logs, setLogs] = useState<Log[]>([])
-  const [pdfUrl, setPdfUrl] = useState('')
+  const [pdfData, setPdfData] = useState<Uint8Array | null>(null)
   const [voiceOn, setVoiceOn] = useState(true)
   const [demoStep, setDemoStep] = useState(0)
   const recRef = useRef<SR | null>(null)
@@ -88,12 +89,7 @@ export default function App() {
   useEffect(() => {
     if (!pdfBytes) return
     const t = setTimeout(async () => {
-      const out = await fillPdf(pdfBytes.slice(0), values)
-      const url = URL.createObjectURL(new Blob([out as BlobPart], { type: 'application/pdf' }))
-      setPdfUrl((old) => {
-        if (old) URL.revokeObjectURL(old)
-        return url
-      })
+      setPdfData(await fillPdf(pdfBytes.slice(0), values))
     }, 300)
     return () => clearTimeout(t)
   }, [pdfBytes, values])
@@ -353,7 +349,11 @@ export default function App() {
             </div>
             <label className="ghost upload">
               Use your own PDF
-              <input type="file" accept="application/pdf" hidden onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
+              <input type="file" accept="application/pdf" hidden onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = '' // so choosing the same PDF again still triggers a reload
+                  if (file) onUpload(file)
+                }} />
             </label>
           </div>
           <div className="progress">
@@ -471,7 +471,7 @@ export default function App() {
               Download PDF
             </button>
           </div>
-          {pdfUrl ? <iframe key={pdfUrl} src={`${pdfUrl}#toolbar=0&navpanes=0&view=FitH`} title="Filled form preview" /> : <div className="empty">Loading form…</div>}
+          <PdfView data={pdfData} />
         </section>
       </main>
       <footer className="foot">

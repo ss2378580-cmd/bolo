@@ -113,7 +113,10 @@ input { font: inherit; }
 .log .empty, .preview .empty { font-size: 12.5px; color: var(--muted); }
 @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
 
-.preview iframe { flex: 1; width: 100%; min-height: 520px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.pdfview { flex: 1; width: 100%; min-height: 520px; max-height: calc(100vh - 190px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #e9e4dc; padding: 8px; }
+.pdfview .empty { padding: 8px; }
+.pdfview canvas { display: block; width: 100%; height: auto; background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.pdfview canvas + canvas { margin-top: 8px; }
 .foot { padding: 10px 24px 16px; font-size: 11.5px; color: var(--muted); text-align: center; }
 
 @media (max-width: 1100px) {
@@ -121,7 +124,7 @@ input { font: inherit; }
   .center { order: -1; }
   .fields { max-height: 60vh; }
   .log { max-height: 220px; flex: none; }
-  .preview iframe { min-height: 70vh; }
+  .pdfview { min-height: 0; max-height: 75vh; }
 }
 @media (max-width: 600px) {
   .top { padding: 10px 12px; }
