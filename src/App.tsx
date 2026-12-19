@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { detectEngines, extract, warm, type Engine } from './lib/ai'
+import { detectEngines, extract, lastCloudModel, warm, type Engine } from './lib/ai'
 import { fillPdf, hindiLabel, readFields, type Field } from './lib/pdf'
 import { lookupIfsc, lookupPin, normalise } from './lib/validate'
 import PdfView from './PdfView'
@@ -203,7 +203,7 @@ export default function App() {
         const got = await extract(engine, fields, valuesRef.current, text)
         const n = Object.keys(got).length
         const secs = ((performance.now() - t0) / 1000).toFixed(1)
-        log('✨', `Understood ${n} field${n === 1 ? '' : 's'} in ${secs}s ${engine.kind === 'local' ? 'on this laptop' : 'via cloud AI'}`, 'good')
+        log('✨', `Understood ${n} field${n === 1 ? '' : 's'} in ${secs}s ${engine.kind === 'local' ? 'on this laptop' : engine.kind === 'cloud' && lastCloudModel && lastCloudModel !== engine.model ? `via cloud AI (backup model ${lastCloudModel})` : 'via cloud AI'}`, 'good')
         await applyValues(got, 'ai')
       } catch (e) {
         log('❌', (e as Error).message, 'warn')

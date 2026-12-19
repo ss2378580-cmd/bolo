@@ -78,6 +78,9 @@ export function parseJson(text: string): Record<string, string> {
   return out
 }
 
+/** Which cloud model answered last: the server switches to a backup model when the main one is out of free quota. */
+export let lastCloudModel = ''
+
 export async function extract(engine: Engine, fields: Field[], values: Record<string, string>, said: string): Promise<Record<string, string>> {
   const prompt = buildPrompt(fields, values, said)
   const allowed = new Set(fields.map((f) => f.name))
@@ -105,8 +108,9 @@ export async function extract(engine: Engine, fields: Field[], values: Record<st
   }
   if (engine.kind === 'cloud') {
     const r = await fetch('/api/extract', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ system: SYSTEM, prompt }) })
-    const j = (await r.json()) as { content?: string; error?: string }
+    const j = (await r.json()) as { content?: string; error?: string; model?: string }
     if (!r.ok || !j.content) throw new Error(j.error ?? `Cloud AI error ${r.status}`)
+    lastCloudModel = j.model ?? ''
     return keep(parseJson(j.content))
   }
   throw new Error('AI unavailable: start Ollama on this computer, or set GROQ_API_KEY on the server.')
