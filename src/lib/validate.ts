@@ -112,24 +112,69 @@ export function normalise(kind: Kind, raw: string): Check {
 
 const fmtAadhaar = (d: string) => d.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3')
 
-export async function lookupPin(pin: string): Promise<{ district: string; state: string } | null> {
+/** found: record exists · missing: the registry says it doesn't exist · offline: couldn't ask (never treated as wrong). */
+export type Lookup<T> = { status: 'found'; data: T } | { status: 'missing' } | { status: 'offline' }
+
+// Official records don't change minute to minute: cache answers on this device.
+function cached<T>(key: string, get: () => Promise<Lookup<T>>): Promise<Lookup<T>> {
   try {
-    const r = await fetch(`https://api.postalpincode.in/pincode/${pin}`)
-    const j = (await r.json()) as { Status: string; PostOffice?: { District: string; State: string }[] }[]
-    const po = j[0]?.Status === 'Success' ? j[0].PostOffice?.[0] : undefined
-    return po ? { district: po.District, state: po.State } : null
+    const hit = localStorage.getItem(key)
+    if (hit) return Promise.resolve(JSON.parse(hit) as Lookup<T>)
   } catch {
-    return null
+    /* storage unavailable */
   }
+  return get().then((res) => {
+    if (res.status !== 'offline') {
+      try {
+        localStorage.setItem(key, JSON.stringify(res))
+      } catch {
+        /* ignore */
+      }
+    }
+    return res
+  })
 }
 
-export async function lookupIfsc(ifsc: string): Promise<{ bank: string; branch: string } | null> {
-  try {
-    const r = await fetch(`https://ifsc.razorpay.com/${ifsc}`)
-    if (!r.ok) return null
-    const j = (await r.json()) as { BANK: string; BRANCH: string }
-    return { bank: j.BANK, branch: j.BRANCH.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) }
-  } catch {
-    return null
+async function fetchRetry(url: string): Promise<Response | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const ctl = new AbortController()
+      const t = setTimeout(() => ctl.abort(), 5000)
+      const r = await fetch(url, { signal: ctl.signal })
+      clearTimeout(t)
+      return r
+    } catch {
+      await new Promise((ok) => setTimeout(ok, 400 * (attempt + 1)))
+    }
   }
+  return null
+}
+
+export function lookupPin(pin: string): Promise<Lookup<{ district: string; state: string }>> {
+  return cached<{ district: string; state: string }>(`bolo:pin:${pin}`, async () => {
+    const r = await fetchRetry(`https://api.postalpincode.in/pincode/${pin}`)
+    if (!r || !r.ok) return { status: 'offline' }
+    try {
+      const j = (await r.json()) as { Status: string; PostOffice?: { District: string; State: string }[] }[]
+      const po = j[0]?.Status === 'Success' ? j[0].PostOffice?.[0] : undefined
+      return po ? { status: 'found', data: { district: po.District, state: po.State } } : { status: 'missing' }
+    } catch {
+      return { status: 'offline' }
+    }
+  })
+}
+
+export function lookupIfsc(ifsc: string): Promise<Lookup<{ bank: string; branch: string }>> {
+  return cached<{ bank: string; branch: string }>(`bolo:ifsc:${ifsc}`, async () => {
+    const r = await fetchRetry(`https://ifsc.razorpay.com/${ifsc}`)
+    if (!r) return { status: 'offline' }
+    if (r.status === 404) return { status: 'missing' }
+    if (!r.ok) return { status: 'offline' }
+    try {
+      const j = (await r.json()) as { BANK: string; BRANCH: string }
+      return { status: 'found', data: { bank: j.BANK, branch: j.BRANCH.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) } }
+    } catch {
+      return { status: 'offline' }
+    }
+  })
 }

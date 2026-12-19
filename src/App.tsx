@@ -145,10 +145,11 @@ export default function App() {
       const pinField = fields.find((f) => f.kind === 'pincode' && nextStatus[f.name]?.state === 'ok')
       if (pinField) {
         const pin = nextVals[pinField.name]
-        const res = await lookupPin(pin)
+        const look = await lookupPin(pin)
         const d = fields.find((f) => /district|city/i.test(f.name + f.label))
         const st = fields.find((f) => /state/i.test(f.name + f.label))
-        if (res) {
+        if (look.status === 'found') {
+          const res = look.data
           const auto: Record<string, string> = {}
           if (d) auto[d.name] = res.district
           if (st) auto[st.name] = res.state
@@ -156,6 +157,9 @@ export default function App() {
           setStatus((s) => ({ ...s, [pinField.name]: { state: 'ok', note: 'Found in India Post records' }, ...Object.fromEntries(Object.keys(auto).map((k) => [k, { state: 'auto' as const, note: `Auto-filled from PIN ${pin}` }])) }))
           setFlash((fl) => new Set([...fl, ...Object.keys(auto)]))
           log('📮', `PIN ${pin} → ${res.district}, ${res.state} (India Post)`, 'info')
+        } else if (look.status === 'offline') {
+          setStatus((s) => ({ ...s, [pinField.name]: { state: 'ok', note: 'Format OK · India Post unreachable, check later' } }))
+          log('📡', `Couldn't reach India Post to confirm PIN ${pin}. Kept it; please fill district and state.`, 'info')
         } else {
           setStatus((s) => ({ ...s, [pinField.name]: { state: 'warn', note: 'PIN code not found in India Post records' } }))
           log('⚠️', `PIN ${pin} not found in India Post records`, 'warn')
@@ -165,10 +169,11 @@ export default function App() {
       const ifscField = fields.find((f) => f.kind === 'ifsc' && nextStatus[f.name]?.state === 'ok')
       if (ifscField) {
         const code = nextVals[ifscField.name]
-        const res = await lookupIfsc(code)
+        const look = await lookupIfsc(code)
         const b = fields.find((f) => /bank.?name/i.test(f.name) || /bank name/i.test(f.label))
         const br = fields.find((f) => /branch/i.test(f.name + f.label))
-        if (res) {
+        if (look.status === 'found') {
+          const res = look.data
           const auto: Record<string, string> = {}
           if (b) auto[b.name] = res.bank
           if (br) auto[br.name] = res.branch
@@ -176,6 +181,9 @@ export default function App() {
           setStatus((s) => ({ ...s, [ifscField.name]: { state: 'ok', note: 'Real bank branch' }, ...Object.fromEntries(Object.keys(auto).map((k) => [k, { state: 'auto' as const, note: 'Auto-filled from IFSC registry' }])) }))
           setFlash((fl) => new Set([...fl, ...Object.keys(auto)]))
           log('🏦', `IFSC ${code} → ${res.bank}, ${res.branch}`, 'info')
+        } else if (look.status === 'offline') {
+          setStatus((s) => ({ ...s, [ifscField.name]: { state: 'ok', note: 'Format OK · registry unreachable, check later' } }))
+          log('📡', `Couldn't reach the IFSC registry to confirm ${code}. Kept it; please fill bank and branch.`, 'info')
         } else {
           setStatus((s) => ({ ...s, [ifscField.name]: { state: 'warn', note: 'No bank branch has this IFSC' } }))
           log('⚠️', `IFSC ${code} does not exist`, 'warn')
@@ -320,7 +328,7 @@ export default function App() {
               {engines.map((e, i) => (
                 <button key={e.kind} className={`${e.kind} ${i === engineIdx ? 'sel' : ''}`} onClick={() => setEngineIdx(i)} title={e.kind === 'local' ? 'Runs on this computer: nothing leaves it' : 'Runs on Groq cloud: for phones and scale'}>
                   <span className="dot" />
-                  {e.kind === 'local' ? `On this laptop · ${e.model}` : e.kind === 'cloud' ? `Cloud · ${e.model.replace(/-versatile$/, '')}` : ''}
+                  {e.kind === 'local' ? `On this laptop · ${e.model}` : e.kind === 'cloud' ? `Cloud · ${e.model.replace(/^.*\//, '')}` : ''}
                 </button>
               ))}
             </div>

@@ -1,5 +1,5 @@
 // Vercel function for the hosted version: forwards the prompt to Groq. The key stays on the server.
-const MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
+const MODEL = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
 
 export function GET(): Response {
   return Response.json({ ready: Boolean(process.env.GROQ_API_KEY), model: MODEL })
