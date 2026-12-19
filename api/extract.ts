@@ -10,7 +10,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!key) return Response.json({ error: 'AI unavailable: GROQ_API_KEY is not set' }, { status: 503 })
   let body: { system?: unknown; prompt?: unknown }
   try {
-    body = await req.json()
+    body = (await req.json()) as { system?: unknown; prompt?: unknown }
   } catch {
     return Response.json({ error: 'Bad request' }, { status: 400 })
   }

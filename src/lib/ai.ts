@@ -8,30 +8,40 @@ export type Engine = { kind: 'local'; model: string } | { kind: 'cloud'; model: 
 const OLLAMA = 'http://localhost:11434'
 const PREFERRED = ['qwen3:8b', 'qwen3', 'llama3.1', 'gemma3', 'qwen2.5', 'llama3.2', 'mistral']
 
-export async function detectEngine(): Promise<Engine> {
-  try {
-    const ctl = new AbortController()
-    const t = setTimeout(() => ctl.abort(), 1500)
-    const r = await fetch(`${OLLAMA}/api/tags`, { signal: ctl.signal })
-    clearTimeout(t)
-    if (r.ok) {
-      const names = (((await r.json()) as { models?: { name: string }[] }).models ?? []).map((m) => m.name).filter((n) => !/embed/i.test(n))
-      const model = PREFERRED.map((p) => names.find((n) => n.startsWith(p))).find(Boolean) ?? names[0]
-      if (model) return { kind: 'local', model }
+const isLocalHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+
+/** Every engine available here: on-device first (only probed when running on this computer), then cloud. */
+export async function detectEngines(): Promise<Engine[]> {
+  const found: Engine[] = []
+  const local = (async () => {
+    if (!isLocalHost()) return
+    try {
+      const ctl = new AbortController()
+      const t = setTimeout(() => ctl.abort(), 1500)
+      const r = await fetch(`${OLLAMA}/api/tags`, { signal: ctl.signal })
+      clearTimeout(t)
+      if (r.ok) {
+        const names = (((await r.json()) as { models?: { name: string }[] }).models ?? []).map((m) => m.name).filter((n) => !/embed/i.test(n))
+        const model = PREFERRED.map((p) => names.find((n) => n.startsWith(p))).find(Boolean) ?? names[0]
+        if (model) found.unshift({ kind: 'local', model })
+      }
+    } catch {
+      /* Ollama not running */
     }
-  } catch {
-    /* not running, or this origin is not allowed */
-  }
-  try {
-    const r = await fetch('/api/extract')
-    if (r.ok) {
-      const j = (await r.json()) as { ready?: boolean; model?: string }
-      if (j.ready) return { kind: 'cloud', model: j.model ?? 'Groq' }
+  })()
+  const cloud = (async () => {
+    try {
+      const r = await fetch('/api/extract')
+      if (r.ok) {
+        const j = (await r.json()) as { ready?: boolean; model?: string }
+        if (j.ready) found.push({ kind: 'cloud', model: j.model ?? 'Groq' })
+      }
+    } catch {
+      /* no server function */
     }
-  } catch {
-    /* no server function in local dev */
-  }
-  return { kind: 'none' }
+  })()
+  await Promise.all([local, cloud])
+  return found.sort((a) => (a.kind === 'local' ? -1 : 1))
 }
 
 export const SYSTEM = `You fill government and college forms for people in India who speak Hindi, English or Hinglish.

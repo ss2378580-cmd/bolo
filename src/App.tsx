@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { detectEngine, extract, warm, type Engine } from './lib/ai'
+import { detectEngines, extract, warm, type Engine } from './lib/ai'
 import { fillPdf, hindiLabel, readFields, type Field } from './lib/pdf'
 import { lookupIfsc, lookupPin, normalise } from './lib/validate'
 
@@ -43,7 +43,9 @@ function speak(text: string, lang: Lang, on: boolean) {
 let logId = 0
 
 export default function App() {
-  const [engine, setEngine] = useState<Engine | null>(null)
+  const [engines, setEngines] = useState<Engine[] | null>(null)
+  const [engineIdx, setEngineIdx] = useState(0)
+  const engine: Engine | null = engines === null ? null : engines[engineIdx] ?? { kind: 'none' }
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null)
   const [formName, setFormName] = useState('Scholarship application (sample)')
   const [fields, setFields] = useState<Field[]>([])
@@ -69,9 +71,9 @@ export default function App() {
   const log = useCallback((icon: string, text: string, tone?: Log['tone']) => setLogs((l) => [{ id: ++logId, icon, text, tone }, ...l].slice(0, 40)), [])
 
   useEffect(() => {
-    detectEngine().then((e) => {
-      setEngine(e)
-      warm(e)
+    detectEngines().then((list) => {
+      setEngines(list)
+      list.forEach(warm)
     })
     fetch('/sample-form.pdf')
       .then((r) => r.arrayBuffer())
@@ -313,10 +315,21 @@ export default function App() {
           </div>
         </div>
         <div className="top-right">
-          <span className={`engine ${engine?.kind ?? ''}`}>
-            <span className="dot" />
-            {engineLabel}
-          </span>
+          {engines && engines.length > 1 ? (
+            <div className="engine-switch" role="group" aria-label="AI engine">
+              {engines.map((e, i) => (
+                <button key={e.kind} className={`${e.kind} ${i === engineIdx ? 'sel' : ''}`} onClick={() => setEngineIdx(i)} title={e.kind === 'local' ? 'Runs on this computer: nothing leaves it' : 'Runs on Groq cloud: for phones and scale'}>
+                  <span className="dot" />
+                  {e.kind === 'local' ? `On this laptop · ${e.model}` : e.kind === 'cloud' ? `Cloud · ${e.model.replace(/-versatile$/, '')}` : ''}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className={`engine ${engine?.kind ?? ''}`}>
+              <span className="dot" />
+              {engineLabel}
+            </span>
+          )}
           <button className="ghost icon" onClick={() => setVoiceOn((v) => !v)} title={voiceOn ? 'Mute spoken prompts' : 'Turn on spoken prompts'}>
             {voiceOn ? '🔊' : '🔇'}
           </button>
